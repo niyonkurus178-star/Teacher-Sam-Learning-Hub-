@@ -1,144 +1,364 @@
 
-<!-- TEACHER SAM - CLAUDE AI CHAT -->
-<section id="claude-assistant" style="
-  max-width:650px;
-  margin:25px auto;
-  padding:18px;
-  background:white;
-  border-radius:15px;
-  box-shadow:0 3px 12px #0002;
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teacher Sam Learning Hub</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+* { box-sizing:border-box; }
+body {
+  margin:0;
   font-family:Arial,sans-serif;
-">
+  background:#f2f5fa;
+  color:#172554;
+}
+header {
+  background:#142b52;
+  color:white;
+  padding:22px;
+  text-align:center;
+}
+main {
+  max-width:750px;
+  margin:25px auto;
+  padding:15px;
+}
+.card {
+  background:white;
+  padding:22px;
+  margin-bottom:18px;
+  border-radius:14px;
+  box-shadow:0 3px 12px #0001;
+}
+input,textarea,button {
+  width:100%;
+  padding:13px;
+  margin-top:10px;
+  border-radius:8px;
+  font-size:15px;
+}
+input,textarea { border:1px solid #ccc; }
+button {
+  background:#142b52;
+  color:white;
+  border:0;
+  font-weight:bold;
+  cursor:pointer;
+}
+button:disabled { opacity:.6; }
+.secondary { background:#64748b; }
+.orange { background:#d97706; }
+.hidden { display:none!important; }
+.status { margin-top:12px; overflow-wrap:anywhere; }
+.quiz {
+  border:1px solid #ddd;
+  padding:14px;
+  margin-top:12px;
+  border-radius:10px;
+}
+pre {
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  background:#f1f5f9;
+  padding:12px;
+  border-radius:8px;
+}
+footer {
+  text-align:center;
+  padding:20px;
+  color:#64748b;
+}
+</style>
+</head>
 
-  <h2>🤖 Claude AI Assistant</h2>
-  <p>Chat with Claude and prepare your exams.</p>
+<body>
 
-  <div id="chat-messages" style="
-    height:320px;
-    overflow-y:auto;
-    background:#f1f5f9;
-    padding:12px;
-    border-radius:10px;
-    margin-bottom:12px;
-  ">
-    <p><b>Claude:</b> Hello Teacher! How can I help you today?</p>
-  </div>
+<header>
+  <h1>Teacher Sam</h1>
+  <p>Learning Hub</p>
+</header>
 
-  <textarea id="chat-input"
-    placeholder="Write your message here..."
-    style="width:100%;box-sizing:border-box;
-    min-height:75px;padding:12px;border-radius:8px;
-    border:1px solid #ccc;"></textarea>
+<main>
 
-  <button onclick="sendClaudeMessage()"
-    style="width:100%;padding:13px;margin-top:8px;
-    background:#2563eb;color:white;border:0;
-    border-radius:8px;font-weight:bold;">
-    Send Message
-  </button>
+<!-- LOGIN -->
+<section id="login-section" class="card">
+  <h2>Welcome to Learning Hub</h2>
+  <p>Login to continue.</p>
 
-  <hr style="margin:20px 0">
+  <input id="email" type="email" placeholder="Email address">
+  <input id="password" type="password" placeholder="Password">
 
-  <h3>📝 Generate Questions</h3>
-
-  <input id="claude-topic"
-    placeholder="Subject / Topic"
-    style="width:100%;box-sizing:border-box;padding:12px;margin:6px 0">
-
-  <input id="claude-class"
-    placeholder="Class e.g. Primary 6"
-    style="width:100%;box-sizing:border-box;padding:12px;margin:6px 0">
-
-  <input id="claude-count"
-    type="number" min="1" max="30" value="10"
-    style="width:100%;box-sizing:border-box;padding:12px;margin:6px 0">
-
-  <button onclick="generateClaudeQuestions()"
-    style="width:100%;padding:13px;margin-top:8px;
-    background:#d97706;color:white;border:0;
-    border-radius:8px;font-weight:bold;">
-    Generate Questions
-  </button>
-
-  <p id="claude-status"></p>
-  <pre id="claude-results"
-    style="white-space:pre-wrap;overflow-wrap:anywhere;"></pre>
+  <button id="login-button" onclick="login()">Login</button>
+  <p id="login-status" class="status"></p>
 </section>
 
+<!-- DASHBOARD -->
+<section id="dashboard" class="hidden">
+
+  <div class="card">
+    <h2 id="welcome"></h2>
+    <p id="account-role"></p>
+    <button class="secondary" onclick="logout()">Logout</button>
+  </div>
+
+  <!-- TEACHER -->
+  <section id="teacher-area" class="hidden">
+
+    <div class="card">
+      <h2>Teacher Dashboard</h2>
+      <p>Welcome, Teacher. Manage your quizzes here.</p>
+    </div>
+
+    <div class="card">
+      <h3>Create a Quiz</h3>
+
+      <input id="quiz-title" placeholder="Quiz title">
+      <textarea id="quiz-instructions"
+        placeholder="Instructions"></textarea>
+
+      <button onclick="createQuiz()">Create Quiz</button>
+      <p id="quiz-status" class="status"></p>
+    </div>
+
+    <div class="card">
+      <h3>My Quizzes</h3>
+      <div id="teacher-quizzes">Loading...</div>
+    </div>
+
+    <div class="card" id="claude-assistant">
+      <h2>🤖 Claude AI Assistant</h2>
+      <p>Generate questions for your examinations.</p>
+
+      <input id="claude-topic" placeholder="Subject / Topic">
+      <input id="claude-class" placeholder="Class e.g. Primary 6">
+
+      <input id="claude-count" type="number"
+        min="1" max="30" value="10">
+
+      <button class="orange" onclick="generateQuestions()">
+        Generate Questions
+      </button>
+
+      <p id="claude-status" class="status"></p>
+      <pre id="claude-results"></pre>
+    </div>
+
+  </section>
+
+  <!-- STUDENT -->
+  <section id="student-area" class="hidden">
+    <div class="card">
+      <h2>Student Dashboard</h2>
+      <p>Choose an available quiz.</p>
+      <div id="student-quizzes">Loading...</div>
+    </div>
+  </section>
+
+</section>
+
+</main>
+
+<footer>© 2026 Teacher Sam Learning Hub</footer>
+
 <script>
-let claudeHistory = [];
+const SUPABASE_URL =
+  "https://hlcfxmfusnqkepuyxxqi.supabase.co";
 
-async function callClaude(message) {
-  const {data: sessionData} = await supabase.auth.getSession();
-  const token = sessionData?.session?.access_token;
+const SUPABASE_KEY =
+  "sb_publishable_fIcuBac2i3XHaHaNlX6hog_EL33uAWm";
 
-  if (!token) throw new Error("Please log in first.");
+const supabase = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
 
-  const response = await fetch(
-    "https://hlcfxmfusnqkepuyxxqi.supabase.co/functions/v1/generate-questions",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + token,
-        "apikey": SUPABASE_KEY
-      },
-      body: JSON.stringify({
-        topic: message,
-        className: "General",
-        count: 5,
-        history: claudeHistory,
-        mode: "chat"
-      })
-    }
-  );
+let currentUser = null;
 
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Claude request failed");
-
-  return data.questions_text || data.reply || "No response received.";
+function showStatus(id, message) {
+  document.getElementById(id).textContent = message;
 }
 
-function addChatMessage(sender, message) {
-  const box = document.getElementById("chat-messages");
-  const item = document.createElement("p");
-  const title = document.createElement("b");
-  title.textContent = sender + ": ";
-  item.appendChild(title);
-  item.appendChild(document.createTextNode(message));
-  box.appendChild(item);
-  box.scrollTop = box.scrollHeight;
-}
+async function login() {
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  const button = document.getElementById("login-button");
 
-async function sendClaudeMessage() {
-  const input = document.getElementById("chat-input");
-  const button = document.querySelector(
-    '#claude-assistant button[onclick="sendClaudeMessage()"]'
-  );
-  const message = input.value.trim();
+  if (!email || !password) {
+    showStatus("login-status","Enter your email and password.");
+    return;
+  }
 
-  if (!message) return;
-
-  input.value = "";
-  addChatMessage("You", message);
   button.disabled = true;
+  showStatus("login-status","Logging in...");
 
   try {
-    claudeHistory.push({role:"user",content:message});
-    const reply = await callClaude(message);
-    claudeHistory.push({role:"assistant",content:reply});
-    addChatMessage("Claude", reply);
+    const {data,error} = await supabase.auth.signInWithPassword({
+      email,
+      password
+    });
+
+    if (error) throw error;
+
+    currentUser = data.user;
+    await loadDashboard();
+
   } catch(error) {
-    addChatMessage("Error", error.message);
+    showStatus("login-status","Login error: " + error.message);
   } finally {
     button.disabled = false;
   }
 }
 
-async function generateClaudeQuestions() {
+async function loadDashboard() {
+  const {data:profile,error} = await supabase
+    .from("profiles")
+    .select("full_name,class_name,role")
+    .eq("id",currentUser.id)
+    .single();
+
+  if (error) {
+    await supabase.auth.signOut();
+    document.getElementById("dashboard").classList.add("hidden");
+    document.getElementById("login-section").classList.remove("hidden");
+    throw new Error("Profile error: " + error.message);
+  }
+
+  document.getElementById("login-section").classList.add("hidden");
+  document.getElementById("dashboard").classList.remove("hidden");
+
+  document.getElementById("welcome").textContent =
+    "Welcome, " + (profile.full_name || "User");
+
+  document.getElementById("account-role").textContent =
+    "Account type: " + profile.role;
+
+  if (profile.role === "teacher") {
+    document.getElementById("teacher-area").classList.remove("hidden");
+    document.getElementById("student-area").classList.add("hidden");
+    await loadTeacherQuizzes();
+  } else if (profile.role === "student") {
+    document.getElementById("student-area").classList.remove("hidden");
+    document.getElementById("teacher-area").classList.add("hidden");
+    await loadStudentQuizzes();
+  } else {
+    throw new Error("Your account role is not recognized.");
+  }
+}
+
+async function createQuiz() {
+  const title = document.getElementById("quiz-title").value.trim();
+  const instructions =
+    document.getElementById("quiz-instructions").value.trim();
+
+  if (!title) {
+    showStatus("quiz-status","Enter a quiz title.");
+    return;
+  }
+
+  showStatus("quiz-status","Creating quiz...");
+
+  const {error} = await supabase.from("quizzes").insert({
+    teacher_id:currentUser.id,
+    title,
+    instructions,
+    is_published:false
+  });
+
+  if (error) {
+    showStatus("quiz-status","Error: " + error.message);
+    return;
+  }
+
+  document.getElementById("quiz-title").value = "";
+  document.getElementById("quiz-instructions").value = "";
+
+  showStatus("quiz-status","Quiz created successfully.");
+  await loadTeacherQuizzes();
+}
+
+async function loadTeacherQuizzes() {
+  const box = document.getElementById("teacher-quizzes");
+  box.textContent = "Loading quizzes...";
+
+  const {data,error} = await supabase
+    .from("quizzes")
+    .select("id,title,is_published,created_at")
+    .eq("teacher_id",currentUser.id)
+    .order("created_at",{ascending:false});
+
+  if (error) {
+    box.textContent = "Error: " + error.message;
+    return;
+  }
+
+  box.replaceChildren();
+
+  if (!data || data.length === 0) {
+    box.textContent = "No quizzes created yet.";
+    return;
+  }
+
+  data.forEach(quiz => {
+    const item = document.createElement("div");
+    item.className = "quiz";
+
+    const heading = document.createElement("h3");
+    heading.textContent = quiz.title;
+
+    const status = document.createElement("p");
+    status.textContent = quiz.is_published ? "Published" : "Not published";
+
+    item.append(heading,status);
+    box.appendChild(item);
+  });
+}
+
+async function loadStudentQuizzes() {
+  const box = document.getElementById("student-quizzes");
+  box.textContent = "Loading quizzes...";
+
+  const {data,error} = await supabase
+    .from("quizzes")
+    .select("id,title,instructions")
+    .eq("is_published",true)
+    .order("created_at",{ascending:false});
+
+  if (error) {
+    box.textContent = "Error: " + error.message;
+    return;
+  }
+
+  box.replaceChildren();
+
+  if (!data || data.length === 0) {
+    box.textContent = "No published quizzes available.";
+    return;
+  }
+
+  data.forEach(quiz => {
+    const item = document.createElement("div");
+    item.className = "quiz";
+
+    const heading = document.createElement("h3");
+    heading.textContent = quiz.title;
+
+    const instructions = document.createElement("p");
+    instructions.textContent = quiz.instructions || "";
+
+    item.append(heading,instructions);
+    box.appendChild(item);
+  });
+}
+
+async function generateQuestions() {
   const topic = document.getElementById("claude-topic").value.trim();
   const className = document.getElementById("claude-class").value.trim();
   const count = Number(document.getElementById("claude-count").value);
+
   const status = document.getElementById("claude-status");
   const results = document.getElementById("claude-results");
 
@@ -151,13 +371,13 @@ async function generateClaudeQuestions() {
   results.textContent = "";
 
   try {
-    const {data: sessionData} = await supabase.auth.getSession();
-    const token = sessionData?.session?.access_token;
+    const {data:sessionData} = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
 
-    if (!token) throw new Error("Please log in first.");
+    if (!token) throw new Error("Please log in again.");
 
     const response = await fetch(
-      "https://hlcfxmfusnqkepuyxxqi.supabase.co/functions/v1/generate-questions",
+      SUPABASE_URL + "/functions/v1/generate-questions",
       {
         method:"POST",
         headers:{
@@ -170,12 +390,57 @@ async function generateClaudeQuestions() {
     );
 
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Generation failed");
 
-    results.textContent = data.questions_text || "No questions returned.";
-    status.textContent = "Questions generated. Review before publishing.";
+    if (!response.ok) {
+      throw new Error(data.error || "Generation failed");
+    }
+
+    results.textContent =
+      data.questions_text || "No questions returned.";
+
+    status.textContent =
+      "Questions generated. Review them before publishing.";
+
   } catch(error) {
     status.textContent = "Error: " + error.message;
   }
 }
+
+async function logout() {
+  const {error} = await supabase.auth.signOut();
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  currentUser = null;
+
+  document.getElementById("dashboard").classList.add("hidden");
+  document.getElementById("teacher-area").classList.add("hidden");
+  document.getElementById("student-area").classList.add("hidden");
+  document.getElementById("login-section").classList.remove("hidden");
+  document.getElementById("password").value = "";
+}
+
+async function checkExistingSession() {
+  const {data,error} = await supabase.auth.getSession();
+
+  if (error) return;
+
+  if (data.session) {
+    currentUser = data.session.user;
+
+    try {
+      await loadDashboard();
+    } catch(error) {
+      showStatus("login-status",error.message);
+    }
+  }
+}
+
+checkExistingSession();
 </script>
+
+</body>
+</html>
