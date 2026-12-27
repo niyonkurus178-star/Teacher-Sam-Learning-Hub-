@@ -1,70 +1,94 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Teacher Sam Learning Hub</title>
 <style>
-body {
-  margin: 0;
-  font-family: Arial, sans-serif;
-  background: #f2f5fa;
-  color: #172554;
-}
-header {
-  background: #142b52;
-  color: white;
-  padding: 25px;
-  text-align: center;
-}
-main {
-  max-width: 500px;
-  margin: 35px auto;
-  padding: 20px;
-}
-.card {
-  background: white;
-  padding: 25px;
-  border-radius: 14px;
-  box-shadow: 0 3px 12px #0001;
-}
-input, button {
-  width: 100%;
-  padding: 13px;
-  margin-top: 12px;
-  box-sizing: border-box;
-  border-radius: 8px;
-}
-input { border: 1px solid #ccc; }
-button {
-  background: #142b52;
-  color: white;
-  border: 0;
-  font-weight: bold;
-}
-footer {
-  text-align: center;
-  padding: 20px;
-  color: #64748b;
-}
+body{margin:0;font-family:Arial;background:#f1f5f9;color:#172554}
+header{background:#142b52;color:white;padding:25px;text-align:center}
+main{max-width:440px;margin:35px auto;padding:16px}
+.card{background:white;padding:25px;border-radius:14px;box-shadow:0 3px 12px #0001}
+input,button{width:100%;padding:14px;margin-top:14px;box-sizing:border-box;border-radius:8px}
+input{border:1px solid #cbd5e1}
+button{background:#142b52;color:white;border:0;font-weight:bold}
+#message{overflow-wrap:anywhere}
+.hidden{display:none}
 </style>
 </head>
 <body>
 <header>
-  <h1>Teacher Sam</h1>
-  <p>Learning Hub</p>
+<h1>Teacher Sam</h1>
+<p>Learning Hub</p>
 </header>
 <main>
-  <div class="card">
-    <h2>Welcome, Student!</h2>
-    <p>Learn, practise and test your knowledge.</p>
-    <input type="text" placeholder="Enter your Student ID">
-    <input type="password" placeholder="Enter your password">
-    <button onclick="alert('Student portal is coming soon!')">
-      Login
-    </button>
-  </div>
+<section class="card" id="login">
+<h2>Welcome</h2>
+<p>Sign in to continue</p>
+<input id="email" type="email" placeholder="Email address">
+<input id="password" type="password" placeholder="Password">
+<button id="loginBtn">Login</button>
+<p id="message"></p>
+</section>
+<section class="card hidden" id="dashboard">
+<h2 id="welcome">Welcome!</h2>
+<p id="role"></p>
+<p id="dashboardInfo"></p>
+<button id="logoutBtn">Logout</button>
+</section>
 </main>
-<footer>© 2026 Teacher Sam Learning Hub</footer>
+<script type="module">
+import { createClient } from
+'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+// SHYIRAMO AMAKURU YA SUPABASE
+const SUPABASE_URL = 'https://hlcfxmfusnqkepuyxxqi.supabase.co/rest/v1/;
+const SUPABASE_KEY = 'sb_publishable_fIcuBac2i3XHaHaNlX6hog_EL33uAWm';
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+const message = document.getElementById('message');
+
+document.getElementById('loginBtn').onclick = async () => {
+  const email = document.getElementById('email').value.trim();
+  const password = document.getElementById('password').value;
+  message.textContent = 'Signing in...';
+
+  if (!email || !password) {
+    message.textContent = 'Enter your email and password.';
+    return;
+  }
+
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email, password
+  });
+
+  if (error) {
+    message.textContent = error.message;
+    return;
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles').select('role').eq('id', data.user.id).single();
+
+  if (profileError) {
+    message.textContent = 'Profile error: ' + profileError.message;
+    return;
+  }
+
+  document.getElementById('login').classList.add('hidden');
+  document.getElementById('dashboard').classList.remove('hidden');
+  document.getElementById('role').textContent = 'Account type: ' + profile.role;
+  document.getElementById('dashboardInfo').textContent =
+    profile.role === 'teacher'
+    ? 'Teacher dashboard is being prepared.'
+    : 'Student portal is being prepared.';
+};
+
+document.getElementById('logoutBtn').onclick = async () => {
+  await supabase.auth.signOut();
+  location.reload();
+};
+</script>
 </body>
 </html>
