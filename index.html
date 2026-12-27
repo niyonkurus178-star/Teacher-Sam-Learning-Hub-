@@ -182,14 +182,35 @@ function showStatus(id, message) {
   document.getElementById(id).textContent = message;
 }
 
+
 async function login() {
   const email = document.getElementById("email").value.trim();
   const password = document.getElementById("password").value;
   const button = document.getElementById("login-button");
+  const status = document.getElementById("login-status");
 
-  if (!email || !password) {
-    showStatus("login-status","Enter your email and password.");
-    return;
+  status.textContent = "Login irimo kugerageza...";
+  button.disabled = true;
+
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email,
+      password: password
+    });
+
+    if (error) throw error;
+
+    currentUser = data.user;
+    status.textContent = "Login successful. Loading dashboard...";
+
+    await loadDashboard();
+
+  } catch (error) {
+    status.textContent = "LOGIN ERROR: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
   }
 
   button.disabled = true;
