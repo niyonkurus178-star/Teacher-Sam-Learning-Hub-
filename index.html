@@ -1,47 +1,140 @@
-<!-- CLAUDE AI QUESTION ASSISTANT -->
+
+<!-- TEACHER SAM - CLAUDE AI CHAT -->
 <section id="claude-assistant" style="
-  display:block;
-  max-width:600px;
+  max-width:650px;
   margin:25px auto;
-  padding:20px;
-  background:#fff;
-  border-radius:14px;
+  padding:18px;
+  background:white;
+  border-radius:15px;
   box-shadow:0 3px 12px #0002;
-  font-family:Arial;
+  font-family:Arial,sans-serif;
 ">
+
   <h2>🤖 Claude AI Assistant</h2>
-  <p>Generate questions for your students.</p>
+  <p>Chat with Claude and prepare your exams.</p>
 
-  <label>Subject / Topic</label>
-  <input id="claude-topic" placeholder="e.g. Geography"
-    style="width:100%;padding:12px;margin:8px 0">
+  <div id="chat-messages" style="
+    height:320px;
+    overflow-y:auto;
+    background:#f1f5f9;
+    padding:12px;
+    border-radius:10px;
+    margin-bottom:12px;
+  ">
+    <p><b>Claude:</b> Hello Teacher! How can I help you today?</p>
+  </div>
 
-  <label>Class</label>
-  <input id="claude-class" placeholder="e.g. Primary 6"
-    style="width:100%;padding:12px;margin:8px 0">
+  <textarea id="chat-input"
+    placeholder="Write your message here..."
+    style="width:100%;box-sizing:border-box;
+    min-height:75px;padding:12px;border-radius:8px;
+    border:1px solid #ccc;"></textarea>
 
-  <label>Number of questions</label>
-  <input id="claude-count" type="number" value="10"
-    min="1" max="30"
-    style="width:100%;padding:12px;margin:8px 0">
+  <button onclick="sendClaudeMessage()"
+    style="width:100%;padding:13px;margin-top:8px;
+    background:#2563eb;color:white;border:0;
+    border-radius:8px;font-weight:bold;">
+    Send Message
+  </button>
+
+  <hr style="margin:20px 0">
+
+  <h3>📝 Generate Questions</h3>
+
+  <input id="claude-topic"
+    placeholder="Subject / Topic"
+    style="width:100%;box-sizing:border-box;padding:12px;margin:6px 0">
+
+  <input id="claude-class"
+    placeholder="Class e.g. Primary 6"
+    style="width:100%;box-sizing:border-box;padding:12px;margin:6px 0">
+
+  <input id="claude-count"
+    type="number" min="1" max="30" value="10"
+    style="width:100%;box-sizing:border-box;padding:12px;margin:6px 0">
 
   <button onclick="generateClaudeQuestions()"
-    style="width:100%;padding:14px;background:#d97706;
-    color:white;border:0;border-radius:8px;font-weight:bold">
-    Generate Questions with Claude AI
+    style="width:100%;padding:13px;margin-top:8px;
+    background:#d97706;color:white;border:0;
+    border-radius:8px;font-weight:bold;">
+    Generate Questions
   </button>
 
   <p id="claude-status"></p>
-  <pre id="claude-results" style="
-    white-space:pre-wrap;
-    overflow-wrap:anywhere;
-    background:#f1f5f9;
-    padding:12px;
-    border-radius:8px;
-  "></pre>
+  <pre id="claude-results"
+    style="white-space:pre-wrap;overflow-wrap:anywhere;"></pre>
 </section>
 
 <script>
+let claudeHistory = [];
+
+async function callClaude(message) {
+  const {data: sessionData} = await supabase.auth.getSession();
+  const token = sessionData?.session?.access_token;
+
+  if (!token) throw new Error("Please log in first.");
+
+  const response = await fetch(
+    "https://hlcfxmfusnqkepuyxxqi.supabase.co/functions/v1/generate-questions",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + token,
+        "apikey": SUPABASE_KEY
+      },
+      body: JSON.stringify({
+        topic: message,
+        className: "General",
+        count: 5,
+        history: claudeHistory,
+        mode: "chat"
+      })
+    }
+  );
+
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Claude request failed");
+
+  return data.questions_text || data.reply || "No response received.";
+}
+
+function addChatMessage(sender, message) {
+  const box = document.getElementById("chat-messages");
+  const item = document.createElement("p");
+  const title = document.createElement("b");
+  title.textContent = sender + ": ";
+  item.appendChild(title);
+  item.appendChild(document.createTextNode(message));
+  box.appendChild(item);
+  box.scrollTop = box.scrollHeight;
+}
+
+async function sendClaudeMessage() {
+  const input = document.getElementById("chat-input");
+  const button = document.querySelector(
+    '#claude-assistant button[onclick="sendClaudeMessage()"]'
+  );
+  const message = input.value.trim();
+
+  if (!message) return;
+
+  input.value = "";
+  addChatMessage("You", message);
+  button.disabled = true;
+
+  try {
+    claudeHistory.push({role:"user",content:message});
+    const reply = await callClaude(message);
+    claudeHistory.push({role:"assistant",content:reply});
+    addChatMessage("Claude", reply);
+  } catch(error) {
+    addChatMessage("Error", error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function generateClaudeQuestions() {
   const topic = document.getElementById("claude-topic").value.trim();
   const className = document.getElementById("claude-class").value.trim();
@@ -50,15 +143,7 @@ async function generateClaudeQuestions() {
   const results = document.getElementById("claude-results");
 
   if (!topic || !className || count < 1 || count > 30) {
-    status.textContent = "Please enter valid information.";
-    return;
-  }
-
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData?.session?.access_token;
-
-  if (!token) {
-    status.textContent = "Please log in first.";
+    status.textContent = "Enter valid information.";
     return;
   }
 
@@ -66,32 +151,30 @@ async function generateClaudeQuestions() {
   results.textContent = "";
 
   try {
+    const {data: sessionData} = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+
+    if (!token) throw new Error("Please log in first.");
+
     const response = await fetch(
       "https://hlcfxmfusnqkepuyxxqi.supabase.co/functions/v1/generate-questions",
       {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer " + token,
-          "apikey": SUPABASE_KEY
+        method:"POST",
+        headers:{
+          "Content-Type":"application/json",
+          "Authorization":"Bearer " + token,
+          "apikey":SUPABASE_KEY
         },
-        body: JSON.stringify({ topic, className, count })
+        body:JSON.stringify({topic,className,count})
       }
     );
 
     const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Generation failed");
 
-    if (!response.ok) {
-      throw new Error(data.error || "Generation failed");
-    }
-
-    results.textContent = data.questions_text ||
-      "No questions were returned.";
-
-    status.textContent =
-      "Questions generated. Review them before saving or publishing.";
-
-  } catch (error) {
+    results.textContent = data.questions_text || "No questions returned.";
+    status.textContent = "Questions generated. Review before publishing.";
+  } catch(error) {
     status.textContent = "Error: " + error.message;
   }
 }
