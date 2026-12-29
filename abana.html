@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pupil Login - Teacher Sam</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+body{margin:0;font-family:Arial,sans-serif;background:#f2f5fa;color:#172554}
+main{max-width:420px;margin:40px auto;padding:22px;background:white;border-radius:14px;text-align:center}
+input,button{box-sizing:border-box;width:100%;padding:14px;margin-top:12px;border-radius:8px;font-size:18px;border:1px solid #ccc}
+button{background:#142b52;color:white;border:0;font-weight:bold}
+</style>
+</head>
+<body>
+<main>
+  <h1>Teacher Sam Learning Hub</h1>
+  <input id="number" inputmode="numeric" placeholder="Username (your number)">
+  <input id="pin" type="password" inputmode="numeric" placeholder="Password (your PIN)">
+  <button id="go">Login</button>
+  <p id="status"></p>
+</main>
+<script>
+const db = window.supabase.createClient(
+  "https://hlcfxmfusnqkepuyxxqi.supabase.co",
+  "sb_publishable_fIcuBac2i3XHaHaNlX6hog_EL33uAWm");
+
+document.getElementById("go").onclick = async () => {
+  const number = Number(document.getElementById("number").value.trim());
+  const pin = document.getElementById("pin").value.trim();
+  const status = document.getElementById("status");
+  if (!number || !pin) { status.textContent = "Enter your number and PIN."; return; }
+  status.textContent = "Please wait...";
+  const {error} = await db.auth.signInWithPassword({
+    email: "p6-" + number + "@p6.test",
+    password: "sam-pin-" + pin
+  });
+  if (error) { status.textContent = "Wrong number or PIN."; return; }
+  location.href = "index.html";
+};
+</script>
+</body>
+</html>
