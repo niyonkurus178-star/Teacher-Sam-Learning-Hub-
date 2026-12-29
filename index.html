@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -10,68 +9,24 @@
 
 <style>
 * { box-sizing:border-box; }
-body {
-  margin:0;
-  font-family:Arial,sans-serif;
-  background:#f2f5fa;
-  color:#172554;
-}
-header {
-  background:#142b52;
-  color:white;
-  padding:22px;
-  text-align:center;
-}
-main {
-  max-width:750px;
-  margin:25px auto;
-  padding:15px;
-}
-.card {
-  background:white;
-  padding:22px;
-  margin-bottom:18px;
-  border-radius:14px;
-  box-shadow:0 3px 12px #0001;
-}
-input,textarea,button {
-  width:100%;
-  padding:13px;
-  margin-top:10px;
-  border-radius:8px;
-  font-size:15px;
-}
-input,textarea { border:1px solid #ccc; }
-button {
-  background:#142b52;
-  color:white;
-  border:0;
-  font-weight:bold;
-  cursor:pointer;
-}
+body { margin:0; font-family:Arial,sans-serif; background:#f2f5fa; color:#172554; }
+header { background:#142b52; color:white; padding:22px; text-align:center; }
+main { max-width:750px; margin:25px auto; padding:15px; }
+.card { background:white; padding:22px; margin-bottom:18px; border-radius:14px; box-shadow:0 3px 12px #0001; }
+input,textarea,button { width:100%; padding:13px; margin-top:10px; border-radius:8px; font-size:16px; }
+input,textarea,select { border:1px solid #ccc; }
+select { width:100%; padding:13px; margin-top:10px; border-radius:8px; font-size:16px; }
+input[type=radio] { width:auto; margin-right:8px; }
+label { display:block; padding:6px 0; }
+button { background:#142b52; color:white; border:0; font-weight:bold; cursor:pointer; }
 button:disabled { opacity:.6; }
 .secondary { background:#64748b; }
 .orange { background:#d97706; }
 .hidden { display:none!important; }
 .status { margin-top:12px; overflow-wrap:anywhere; }
-.quiz {
-  border:1px solid #ddd;
-  padding:14px;
-  margin-top:12px;
-  border-radius:10px;
-}
-pre {
-  white-space:pre-wrap;
-  overflow-wrap:anywhere;
-  background:#f1f5f9;
-  padding:12px;
-  border-radius:8px;
-}
-footer {
-  text-align:center;
-  padding:20px;
-  color:#64748b;
-}
+.quiz { border:1px solid #ddd; padding:14px; margin-top:12px; border-radius:10px; }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; background:#f1f5f9; padding:12px; border-radius:8px; }
+footer { text-align:center; padding:20px; color:#64748b; }
 </style>
 </head>
 
@@ -88,10 +43,8 @@ footer {
 <section id="login-section" class="card">
   <h2>Welcome to Learning Hub</h2>
   <p>Login to continue.</p>
-
   <input id="email" type="email" placeholder="Email address">
   <input id="password" type="password" placeholder="Password">
-
   <button id="login-button" onclick="login()">Login</button>
   <p id="login-status" class="status"></p>
 </section>
@@ -115,12 +68,12 @@ footer {
 
     <div class="card">
       <h3>Create a Quiz</h3>
-
       <input id="quiz-title" placeholder="Quiz title">
-      <textarea id="quiz-instructions"
-        placeholder="Instructions"></textarea>
-
-      <button onclick="createQuiz()">Create Quiz</button>
+      <textarea id="quiz-instructions" placeholder="Instructions"></textarea>
+      <input id="quiz-class" placeholder="Class e.g. P6">
+      <div id="questions"></div>
+      <button class="secondary" onclick="addQuestion()">+ Add question</button>
+      <button onclick="createQuiz()">Save Quiz</button>
       <p id="quiz-status" class="status"></p>
     </div>
 
@@ -129,20 +82,23 @@ footer {
       <div id="teacher-quizzes">Loading...</div>
     </div>
 
+    <div class="card">
+      <h3>Register a student's class</h3>
+      <p>The student account must already exist.</p>
+      <input id="st-email" type="email" placeholder="Student email">
+      <input id="st-name" placeholder="Full name">
+      <input id="st-class" placeholder="Class e.g. P6">
+      <button onclick="setStudent()">Save student</button>
+      <p id="st-status" class="status"></p>
+    </div>
+
     <div class="card" id="claude-assistant">
       <h2>🤖 Claude AI Assistant</h2>
       <p>Generate questions for your examinations.</p>
-
       <input id="claude-topic" placeholder="Subject / Topic">
       <input id="claude-class" placeholder="Class e.g. Primary 6">
-
-      <input id="claude-count" type="number"
-        min="1" max="30" value="10">
-
-      <button class="orange" onclick="generateQuestions()">
-        Generate Questions
-      </button>
-
+      <input id="claude-count" type="number" min="1" max="30" value="10">
+      <button class="orange" onclick="generateQuestions()">Generate Questions</button>
       <p id="claude-status" class="status"></p>
       <pre id="claude-results"></pre>
     </div>
@@ -165,16 +121,11 @@ footer {
 <footer>© 2026 Teacher Sam Learning Hub</footer>
 
 <script>
-const SUPABASE_URL =
-  "https://hlcfxmfusnqkepuyxxqi.supabase.co";
+const SUPABASE_URL = "https://hlcfxmfusnqkepuyxxqi.supabase.co";
+const SUPABASE_KEY = "sb_publishable_fIcuBac2i3XHaHaNlX6hog_EL33uAWm";
 
-const SUPABASE_KEY =
-  "sb_publishable_fIcuBac2i3XHaHaNlX6hog_EL33uAWm";
-
-const supabase = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_KEY
-);
+// Named "db" because the Supabase library already uses the name "supabase"
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let currentUser = null;
 
@@ -182,67 +133,42 @@ function showStatus(id, message) {
   document.getElementById(id).textContent = message;
 }
 
-
 async function login() {
   const email = document.getElementById("email").value.trim();
   const password = document.getElementById("password").value;
   const button = document.getElementById("login-button");
-  const status = document.getElementById("login-status");
 
-  status.textContent = "Login irimo kugerageza...";
+  if (!email || !password) {
+    showStatus("login-status", "Enter your email and password.");
+    return;
+  }
+
   button.disabled = true;
+  showStatus("login-status", "Login irimo kugerageza...");
 
   try {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: email,
-      password: password
-    });
-
+    const { data, error } = await db.auth.signInWithPassword({ email, password });
     if (error) throw error;
 
     currentUser = data.user;
-    status.textContent = "Login successful. Loading dashboard...";
-
+    showStatus("login-status", "Login successful. Loading dashboard...");
     await loadDashboard();
-
   } catch (error) {
-    status.textContent = "LOGIN ERROR: " + error.message;
-  } finally {
-    button.disabled = false;
-  }
-}
-  }
-
-  button.disabled = true;
-  showStatus("login-status","Logging in...");
-
-  try {
-    const {data,error} = await supabase.auth.signInWithPassword({
-      email,
-      password
-    });
-
-    if (error) throw error;
-
-    currentUser = data.user;
-    await loadDashboard();
-
-  } catch(error) {
-    showStatus("login-status","Login error: " + error.message);
+    showStatus("login-status", "Login error: " + error.message);
   } finally {
     button.disabled = false;
   }
 }
 
 async function loadDashboard() {
-  const {data:profile,error} = await supabase
+  const {data:profile,error} = await db
     .from("profiles")
     .select("full_name,class_name,role")
     .eq("id",currentUser.id)
     .single();
 
   if (error) {
-    await supabase.auth.signOut();
+    await db.auth.signOut();
     document.getElementById("dashboard").classList.add("hidden");
     document.getElementById("login-section").classList.remove("hidden");
     throw new Error("Profile error: " + error.message);
@@ -250,12 +176,8 @@ async function loadDashboard() {
 
   document.getElementById("login-section").classList.add("hidden");
   document.getElementById("dashboard").classList.remove("hidden");
-
-  document.getElementById("welcome").textContent =
-    "Welcome, " + (profile.full_name || "User");
-
-  document.getElementById("account-role").textContent =
-    "Account type: " + profile.role;
+  document.getElementById("welcome").textContent = "Welcome, " + (profile.full_name || "User");
+  document.getElementById("account-role").textContent = "Account type: " + profile.role;
 
   if (profile.role === "teacher") {
     document.getElementById("teacher-area").classList.remove("hidden");
@@ -270,42 +192,94 @@ async function loadDashboard() {
   }
 }
 
+// Makes an element with optional text
+function el(tag, text) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  return node;
+}
+
+function addQuestion() {
+  const box = el("div");
+  box.className = "quiz q";
+  const text = el("textarea");
+  text.placeholder = "Question";
+  box.append(text);
+  ["A","B","C","D"].forEach(letter => {
+    const input = el("input");
+    input.className = "opt";
+    input.placeholder = "Option " + letter;
+    box.append(input);
+  });
+  const correct = el("select");
+  ["A","B","C","D"].forEach(l => {
+    const o = el("option", "Correct answer: " + l);
+    o.value = l;
+    correct.append(o);
+  });
+  const points = el("input");
+  points.type = "number";
+  points.min = 1;
+  points.value = 1;
+  points.className = "points";
+  const remove = el("button", "Remove question");
+  remove.className = "secondary";
+  remove.onclick = () => box.remove();
+  box.append(correct, el("label", "Marks"), points, remove);
+  document.getElementById("questions").append(box);
+}
+
 async function createQuiz() {
   const title = document.getElementById("quiz-title").value.trim();
-  const instructions =
-    document.getElementById("quiz-instructions").value.trim();
+  const className = document.getElementById("quiz-class").value.trim();
+  const instructions = document.getElementById("quiz-instructions").value.trim();
+  const questions = [...document.querySelectorAll("#questions .q")].map(box => ({
+    text: box.querySelector("textarea").value.trim(),
+    options: [...box.querySelectorAll(".opt")].map(i => i.value.trim()),
+    correct: box.querySelector("select").value,
+    points: parseInt(box.querySelector(".points").value, 10)
+  }));
 
-  if (!title) {
-    showStatus("quiz-status","Enter a quiz title.");
+  if (!title || !className || !questions.length ||
+      questions.some(q => !q.text || q.options.includes("") || !(q.points >= 1))) {
+    showStatus("quiz-status", "Fill in the title, class and every question.");
     return;
   }
 
-  showStatus("quiz-status","Creating quiz...");
-
-  const {error} = await supabase.from("quizzes").insert({
-    teacher_id:currentUser.id,
-    title,
-    instructions,
-    is_published:false
+  showStatus("quiz-status", "Saving quiz...");
+  const {error} = await db.rpc("save_quiz", {
+    p_id: null, p_title: title, p_class: className,
+    p_instr: instructions, p_questions: questions
   });
 
   if (error) {
-    showStatus("quiz-status","Error: " + error.message);
+    showStatus("quiz-status", "Error: " + error.message);
     return;
   }
 
-  document.getElementById("quiz-title").value = "";
-  document.getElementById("quiz-instructions").value = "";
-
-  showStatus("quiz-status","Quiz created successfully.");
+  ["quiz-title","quiz-class","quiz-instructions"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("questions").replaceChildren();
+  showStatus("quiz-status", "Saved. Press Publish below so students can see it.");
   await loadTeacherQuizzes();
+}
+
+async function setStudent() {
+  const value = id => document.getElementById(id).value.trim();
+  if (!value("st-email") || !value("st-name") || !value("st-class")) {
+    showStatus("st-status", "Fill in all three boxes.");
+    return;
+  }
+  const {error} = await db.rpc("set_student", {
+    p_email: value("st-email"), p_name: value("st-name"), p_class: value("st-class")
+  });
+  showStatus("st-status", error ? "Error: " + error.message : "Student saved.");
 }
 
 async function loadTeacherQuizzes() {
   const box = document.getElementById("teacher-quizzes");
   box.textContent = "Loading quizzes...";
 
-  const {data,error} = await supabase
+  const {data,error} = await db
     .from("quizzes")
     .select("id,title,is_published,created_at")
     .eq("teacher_id",currentUser.id)
@@ -326,14 +300,20 @@ async function loadTeacherQuizzes() {
   data.forEach(quiz => {
     const item = document.createElement("div");
     item.className = "quiz";
-
     const heading = document.createElement("h3");
     heading.textContent = quiz.title;
-
     const status = document.createElement("p");
     status.textContent = quiz.is_published ? "Published" : "Not published";
-
-    item.append(heading,status);
+    const publish = el("button", quiz.is_published ? "Unpublish" : "Publish");
+    publish.onclick = async () => {
+      publish.disabled = true;
+      const {error} = await db.from("quizzes")
+        .update({is_published: !quiz.is_published})
+        .eq("id", quiz.id);
+      if (error) { publish.disabled = false; status.textContent = "Error: " + error.message; return; }
+      await loadTeacherQuizzes();
+    };
+    item.append(heading,status,publish);
     box.appendChild(item);
   });
 }
@@ -342,7 +322,7 @@ async function loadStudentQuizzes() {
   const box = document.getElementById("student-quizzes");
   box.textContent = "Loading quizzes...";
 
-  const {data,error} = await supabase
+  const {data,error} = await db
     .from("quizzes")
     .select("id,title,instructions")
     .eq("is_published",true)
@@ -363,23 +343,78 @@ async function loadStudentQuizzes() {
   data.forEach(quiz => {
     const item = document.createElement("div");
     item.className = "quiz";
-
     const heading = document.createElement("h3");
     heading.textContent = quiz.title;
-
     const instructions = document.createElement("p");
     instructions.textContent = quiz.instructions || "";
-
-    item.append(heading,instructions);
+    const open = el("button", "Open quiz");
+    open.onclick = () => openQuiz(quiz.id, item, open);
+    item.append(heading,instructions,open);
     box.appendChild(item);
   });
+}
+
+async function openQuiz(quizId, item, button) {
+  button.disabled = true;
+  const message = el("p");
+  item.append(message);
+  const fail = text => { message.textContent = "Error: " + text; button.disabled = false; };
+
+  const attempt = await db.from("attempts").select("submitted_at,score")
+    .eq("quiz_id", quizId).eq("student_id", currentUser.id).maybeSingle();
+  if (attempt.error) return fail(attempt.error.message);
+  if (attempt.data?.submitted_at) {
+    message.textContent = "Already submitted. Your marks: " + attempt.data.score;
+    return;
+  }
+
+  const {data, error} = await db.from("questions")
+    .select("id,question_text,options,points").eq("quiz_id", quizId);
+  if (error) return fail(error.message);
+  button.classList.add("hidden");
+
+  const form = el("div");
+  data.forEach((q, n) => {
+    form.append(el("p", (n + 1) + ". " + q.question_text + " (" + q.points + " marks)"));
+    q.options.forEach((option, i) => {
+      const letter = "ABCD"[i];
+      const label = el("label");
+      const radio = el("input");
+      radio.type = "radio";
+      radio.name = q.id;
+      radio.value = letter;
+      label.append(radio, letter + ". " + option);
+      form.append(label);
+    });
+  });
+
+  const submit = el("button", "Submit answers");
+  submit.onclick = async () => {
+    const answers = {};
+    form.querySelectorAll("input:checked").forEach(r => answers[r.name] = r.value);
+    if (Object.keys(answers).length < data.length) {
+      message.textContent = "Answer every question first.";
+      return;
+    }
+    submit.disabled = true;
+    const result = await db.rpc("submit_quiz", {p_quiz: quizId, p_answers: answers});
+    if (result.error) {
+      message.textContent = "Error: " + result.error.message;
+      submit.disabled = false;
+      return;
+    }
+    const total = data.reduce((sum, q) => sum + q.points, 0);
+    form.remove();
+    message.textContent = "Submitted. Your marks: " + result.data + " / " + total;
+  };
+  form.append(submit);
+  item.insertBefore(form, message);
 }
 
 async function generateQuestions() {
   const topic = document.getElementById("claude-topic").value.trim();
   const className = document.getElementById("claude-class").value.trim();
   const count = Number(document.getElementById("claude-count").value);
-
   const status = document.getElementById("claude-status");
   const results = document.getElementById("claude-results");
 
@@ -392,43 +427,32 @@ async function generateQuestions() {
   results.textContent = "";
 
   try {
-    const {data:sessionData} = await supabase.auth.getSession();
+    const {data:sessionData} = await db.auth.getSession();
     const token = sessionData.session?.access_token;
-
     if (!token) throw new Error("Please log in again.");
 
-    const response = await fetch(
-      SUPABASE_URL + "/functions/v1/generate-questions",
-      {
-        method:"POST",
-        headers:{
-          "Content-Type":"application/json",
-          "Authorization":"Bearer " + token,
-          "apikey":SUPABASE_KEY
-        },
-        body:JSON.stringify({topic,className,count})
-      }
-    );
+    const response = await fetch(SUPABASE_URL + "/functions/v1/generate-questions", {
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "Authorization":"Bearer " + token,
+        "apikey":SUPABASE_KEY
+      },
+      body:JSON.stringify({topic,className,count})
+    });
 
     const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Generation failed");
 
-    if (!response.ok) {
-      throw new Error(data.error || "Generation failed");
-    }
-
-    results.textContent =
-      data.questions_text || "No questions returned.";
-
-    status.textContent =
-      "Questions generated. Review them before publishing.";
-
+    results.textContent = data.questions_text || "No questions returned.";
+    status.textContent = "Questions generated. Review them before publishing.";
   } catch(error) {
     status.textContent = "Error: " + error.message;
   }
 }
 
 async function logout() {
-  const {error} = await supabase.auth.signOut();
+  const {error} = await db.auth.signOut();
 
   if (error) {
     alert(error.message);
@@ -436,7 +460,6 @@ async function logout() {
   }
 
   currentUser = null;
-
   document.getElementById("dashboard").classList.add("hidden");
   document.getElementById("teacher-area").classList.add("hidden");
   document.getElementById("student-area").classList.add("hidden");
@@ -445,13 +468,11 @@ async function logout() {
 }
 
 async function checkExistingSession() {
-  const {data,error} = await supabase.auth.getSession();
-
+  const {data,error} = await db.auth.getSession();
   if (error) return;
 
   if (data.session) {
     currentUser = data.session.user;
-
     try {
       await loadDashboard();
     } catch(error) {
