@@ -43,8 +43,8 @@ footer { text-align:center; padding:20px; color:#64748b; }
 <section id="login-section" class="card">
   <h2>Welcome to Learning Hub</h2>
   <p>Login to continue.</p>
-  <input id="email" type="email" placeholder="Email address">
-  <input id="password" type="password" placeholder="Password">
+  <input id="email" type="text" autocapitalize="none" placeholder="Username (pupil number) or email">
+  <input id="password" type="password" placeholder="Password or PIN">
   <button id="login-button" onclick="login()">Login</button>
   <p id="login-status" class="status"></p>
 </section>
@@ -151,12 +151,17 @@ function showStatus(id, message) {
 }
 
 async function login() {
-  const email = document.getElementById("email").value.trim();
-  const password = document.getElementById("password").value;
+  let email = document.getElementById("email").value.trim();
+  let password = document.getElementById("password").value;
+  // Pupils type their number and PIN
+  if (/^\d{1,3}$/.test(email)) {
+    email = "p6-" + Number(email) + "@p6.test";
+    password = "sam-pin-" + password.trim();
+  }
   const button = document.getElementById("login-button");
 
   if (!email || !password) {
-    showStatus("login-status", "Enter your email and password.");
+    showStatus("login-status", "Enter your username and password.");
     return;
   }
 
@@ -560,117 +565,4 @@ async function uploadMaterial() {
   button.disabled = true;
   showStatus("m-status", "Uploading...");
   const path = crypto.randomUUID() + ".html";
-  let result = await db.from("materials").insert({title, class_name: className, path});
-  if (!result.error) {
-    result = await db.storage.from("materials").upload(path, file, {contentType: "text/html"});
-  }
-  button.disabled = false;
-  if (result.error) return showStatus("m-status", "Error: " + result.error.message);
-
-  showStatus("m-status", "Uploaded.");
-  ["m-title","m-class","m-file"].forEach(id => document.getElementById(id).value = "");
-  await loadMaterials("teacher-materials");
-}
-
-async function loadMaterials(boxId) {
-  const box = document.getElementById(boxId);
-  const {data, error} = await db.from("materials")
-    .select("title,class_name,path").order("created_at", {ascending:false});
-  if (error) { box.textContent = "Error: " + error.message; return; }
-
-  box.replaceChildren();
-  if (!data.length) box.textContent = "No documents yet.";
-  data.forEach(m => {
-    const open = el("button", m.title + " (" + m.class_name + ")");
-    open.className = "secondary";
-    open.onclick = () => openMaterial(m.path);
-    box.append(open);
-    if (boxId === "teacher-materials") {
-      const marks = el("button", "View marks: " + m.title);
-      const list = el("div");
-      marks.onclick = () => materialMarks(m.path, list);
-      box.append(marks, list);
-    }
-  });
-}
-
-async function saveResult(path, message) {
-  if (document.getElementById("student-area").classList.contains("hidden")) return;
-  const found = message.match(/(?:Marks|Amanota):\s*([\d.]+)\s*\/\s*(\d+)/);
-  const {error} = await db.rpc("save_result", {
-    p_path: path, p_message: message,
-    p_score: found ? Number(found[1]) : null,
-    p_total: found ? Number(found[2]) : null
-  });
-  document.getElementById("back").textContent = error
-    ? "\u2190 Back (marks NOT saved: " + error.message + ")"
-    : "\u2190 Back (marks saved)";
-}
-
-async function materialMarks(path, box) {
-  box.textContent = "Loading marks...";
-  const [results, people] = await Promise.all([
-    db.from("material_results").select("student_id,score,total,message").eq("path", path)
-      .order("score", {ascending:false, nullsFirst:false}),
-    db.from("profiles").select("id,full_name")
-  ]);
-  const failed = results.error || people.error;
-  if (failed) { box.textContent = "Error: " + failed.message; return; }
-  box.replaceChildren(el("p", results.data.length ? "Submitted: " + results.data.length : "No results yet."));
-  results.data.forEach((r, n) => {
-    const who = people.data.find(p => p.id === r.student_id);
-    box.append(el("p", (n + 1) + ". " + (who?.full_name || "Unnamed pupil") + ": " +
-      (r.score === null ? "completed" : r.score + " / " + r.total)));
-  });
-}
-
-async function openMaterial(path) {
-  const {data, error} = await db.storage.from("materials").download(path);
-  if (error) return alert("Could not open: " + error.message);
-
-  progressKey = "material:" + currentUser.id + ":" + path;
-  let saved = "{}";
-  try { saved = localStorage.getItem(progressKey) || "{}"; } catch (e) {}
-
-  // The document runs in a closed box: it cannot reach the login.
-  // This stand-in storage lets it keep the pupil's progress.
-  const shim = "<script>(function(){var d=" + saved.replace(/</g, "\\u003c") + ";" +
-    "function send(){parent.postMessage({progress:JSON.stringify(d)},'*')}" +
-    "Object.defineProperty(window,'localStorage',{value:{" +
-    "getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null}," +
-    "setItem:function(k,v){d[k]=String(v);send()}," +
-    "removeItem:function(k){delete d[k];send()}," +
-    "clear:function(){d={};send()}}});" +
-    "var last='';new MutationObserver(function(){var a=document.querySelector('a[href^=\\'https://wa.me/\\']');" +
-    "if(!a)return;var i=a.href.indexOf('text=');if(i<0)return;var m=decodeURIComponent(a.href.slice(i+5));" +
-    "if(m!==last){last=m;parent.postMessage({result:m},'*')}})" +
-    ".observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['href']})})();<\/script>";
-
-  const html = await data.text();
-  const head = html.match(/<head[^>]*>/i);
-  const at = head ? head.index + head[0].length : 0;
-  document.getElementById("frame").srcdoc = html.slice(0, at) + shim + html.slice(at);
-  openPath = path;
-  document.getElementById("back").textContent = "\u2190 Back";
-  document.getElementById("viewer").classList.remove("hidden");
-}
-
-function closeViewer() {
-  document.getElementById("viewer").classList.add("hidden");
-  document.getElementById("frame").srcdoc = "";
-  progressKey = null;
-}
-
-window.addEventListener("message", event => {
-  if (event.source !== document.getElementById("frame").contentWindow) return;
-  if (!progressKey) return;
-  if (typeof event.data?.result === "string") saveResult(openPath, event.data.result);
-  if (typeof event.data?.progress !== "string") return;
-  try { localStorage.setItem(progressKey, event.data.progress); } catch (e) {}
-});
-
-checkExistingSession();
-</script>
-
-</body>
-</html>
+  let result = await db.from("materials").insert({title, class_name: className, path})
