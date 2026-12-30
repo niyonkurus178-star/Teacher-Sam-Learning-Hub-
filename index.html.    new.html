@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teacher Sam Learning Hub</title>
+<link rel="icon" href="logo.jpg">
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+* { box-sizing:border-box; }
+body { margin:0; font-family:Arial,sans-serif; background:#f2f5fa; color:#172554; }
+header { background:#142b52; color:white; padding:22px; text-align:center; }
+main { max-width:750px; margin:25px auto; padding:15px; }
+.card { background:white; padding:22px; margin-bottom:18px; border-radius:14px; box-shadow:0 3px 12px #0001; }
+input,textarea,button { width:100%; padding:13px; margin-top:10px; border-radius:8px; font-size:16px; }
+input,textarea,select { border:1px solid #ccc; }
+select { width:100%; padding:13px; margin-top:10px; border-radius:8px; font-size:16px; }
+input[type=radio] { width:auto; margin-right:8px; }
+label { display:block; padding:6px 0; }
+button { background:#142b52; color:white; border:0; font-weight:bold; cursor:pointer; }
+button:disabled { opacity:.6; }
+.secondary { background:#64748b; }
+.orange { background:#d97706; }
+.hidden { display:none!important; }
+.status { margin-top:12px; overflow-wrap:anywhere; }
+.quiz { border:1px solid #ddd; padding:14px; margin-top:12px; border-radius:10px; }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; background:#f1f5f9; padding:12px; border-radius:8px; }
+footer { text-align:center; padding:20px; color:#64748b; }
+</style>
+</head>
+
+<body>
+
+<header>
+<img src="logo.jpg" alt="Teacher Sam logo" width="110" height="110" style="border-radius:16px;background:#fff">
+  <h1>Teacher Sam</h1>
+  <p>Learning Hub</p>
+</header>
+
+<main>
+
+<!-- LOGIN -->
+<section id="login-section" class="card">
+  <h2>Welcome to Learning Hub</h2>
+  <p>Login to continue.</p>
+  <input id="email" type="text" autocapitalize="none" placeholder="Username (pupil number) or email">
+  <input id="password" type="password" placeholder="Password or PIN">
+  <button id="login-button" onclick="login()">Login</button>
+  <p id="login-status" class="status"></p>
+  <button class="secondary" onclick="document.getElementById('signup').classList.toggle('hidden')">New teacher? Sign up</button>
+  <div id="signup" class="hidden">
+    <input id="su-name" placeholder="Full name">
+    <input id="su-email" type="email" placeholder="Email address">
+    <input id="su-password" type="password" placeholder="Password (8 characters or more)">
+    <button class="orange" onclick="signUp()">Create teacher account</button>
+    <p id="su-status" class="status"></p>
+  </div>
+</section>
+
+<!-- DASHBOARD -->
+<section id="dashboard" class="hidden">
+
+  <div class="card">
+    <h2 id="welcome"></h2>
+    <p id="account-role"></p>
+    <button class="secondary" onclick="logout()">Logout</button>
+  </div>
+
+  <!-- TEACHER -->
+  <section id="teacher-area" class="hidden">
+
+    <div class="card hidden" id="approvals">
+      <h3>New teachers waiting</h3>
+      <div id="requests"></div>
+    </div>
+
+    <div class="card">
+      <h2>Teacher Dashboard</h2>
+      <p>Welcome, Teacher. Manage your quizzes here.</p>
+    </div>
+
+    <div class="card">
+      <h3>Create a Quiz</h3>
+      <input id="quiz-title" placeholder="Quiz title">
+      <textarea id="quiz-instructions" placeholder="Instructions"></textarea>
+      <input id="quiz-class" placeholder="Class e.g. P6">
+      <div id="questions"></div>
+      <button class="secondary" onclick="addQuestion()">+ Add question</button>
+      <button onclick="createQuiz()">Save Quiz</button>
+      <p id="quiz-status" class="status"></p>
+    </div>
+
+    <div class="card">
+      <h3>My Quizzes</h3>
+      <div id="teacher-quizzes">Loading...</div>
+    </div>
+
+    <div class="card">
+      <h3>Register a student's class</h3>
+      <p>The student account must already exist.</p>
+      <input id="st-email" type="email" placeholder="Student email">
+      <input id="st-name" placeholder="Full name">
+      <input id="st-class" placeholder="Class e.g. P6">
+      <button onclick="setStudent()">Save student</button>
+      <p id="st-status" class="status"></p>
+    </div>
+
+    <div class="card">
+      <h3>Upload an HTML document</h3>
+      <input id="m-title" placeholder="Title">
+      <input id="m-class" placeholder="Class e.g. P6">
+      <input id="m-file" type="file" accept=".html,.htm,text/html">
+      <button id="m-button" onclick="uploadMaterial()">Upload</button>
+      <p id="m-status" class="status"></p>
+      <div id="teacher-materials"></div>
+    </div>
+
+    <div class="card">
+      <h2>🤖 Claude Chat</h2>
+      <div id="chat-log"></div>
+      <textarea id="chat-input" rows="3" placeholder="Andika hano..."></textarea>
+      <button class="orange" id="chat-send" onclick="sendChat()">Send</button>
+    </div>
+
+  </section>
+
+  <!-- STUDENT -->
+  <section id="student-area" class="hidden">
+    <div class="card">
+      <h2>Student Dashboard</h2>
+      <p>Choose an available quiz.</p>
+      <div id="student-quizzes">Loading...</div>
+      <h3>Documents</h3>
+      <div id="student-materials">Loading...</div>
+    </div>
+  </section>
+
+</section>
+
+</main>
+
+<div id="viewer" class="hidden" style="position:fixed;inset:0;background:#fff;display:flex;flex-direction:column;z-index:10">
+  <button id="back" onclick="closeViewer()" style="margin:0;border-radius:0">&larr; Back</button>
+  <iframe id="frame" title="Document" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" style="flex:1;border:0;width:100%"></iframe>
+</div>
+
+<footer>© 2026 Teacher Sam Learning Hub</footer>
+
+<script>
+const SUPABASE_URL = "https://hlcfxmfusnqkepuyxxqi.supabase.co";
+const SUPABASE_KEY = "sb_publishable_fIcuBac2i3XHaHaNlX6hog_EL33uAWm";
+
+// Named "db" because the Supabase library already uses the name "supabase"
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let currentUser = null;
+
+function showStatus(id, message) {
+  document.getElementById(id).textContent = message;
+}
+
+async function login() {
+  let email = document.getElementById("email").value.trim();
+  let password = document.getElementById("password").value;
+  // Pupils type their number and PIN
+  if (/^\d{1,3}$/.test(email)) {
+    email = "p6-" + Number(email) + "@p6.test";
+    password = "sam-pin-" + password.trim();
+  }
+  const button = document.getElementById("login-button");
+
+  if (!email || !password) {
+    showStatus("login-status", "Enter your username and password.");
+    return;
+  }
+
+  button.disabled = true;
+  showStatus("login-status", "Login irimo kugerageza...");
+
+  try {
+    const { data, error } = await db.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+
+    currentUser = data.user;
+    showStatus("login-status", "Login successful. Loading dashboard...");
+    await loadDashboard();
+  } catch (error) {
+    showStatus("login-status", "Login error: " + error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function signUp() {
+  const value = id => document.getElementById(id).value.trim();
+  const name = value("su-name"), email = value("su-email");
+  const password = document.getElementById("su-password").value;
+  if (!name || !email || password.length < 8) {
+    return showStatus("su-status", "Fill in every box. The password needs 8 characters or more.");
+  }
+  showStatus("su-status", "Please wait...");
+  const {data, error} = await db.auth.signUp({email, password, options: {
+    data: {full_name: name}, emailRedirectTo: location.href.split("#")[0]
+  }});
+  if (error) return showStatus("su-status", "Error: " + error.message);
+  if (!data.session) return showStatus("su-status", "Check your email, confirm, then login here.");
+  currentUser = data.user;
+  await loadDashboard();
+}
+
+async function loadRequests() {
+  const card = document.getElementById("approvals");
+  const box = document.getElementById("requests");
+  const admin = await db.from("admins").select("user_id");
+  card.classList.toggle("hidden", !admin.data?.length);
+  if (!admin.data?.length) return;
+  const {data, error} = await db.from("teacher_requests").select("user_id,name,email");
+  if (error) { box.textContent = "Error: " + error.message; return; }
+  box.replaceChildren();
+  if (!data.length) box.textContent = "No one is waiting.";
+  data.forEach(r => {
+    const item = el("div");
+    item.className = "quiz";
+    item.append(el("p", r.name + " - " + r.email));
+    [["Approve", true], ["Reject", false]].forEach(([label, approve]) => {
+      const button = el("button", label);
+      if (!approve) button.className = "secondary";
+      button.onclick = async () => {
+        const result = await db.rpc("decide_teacher", {p_id: r.user_id, p_approve: approve});
+        if (result.error) return alert("Error: " + result.error.message);
+        await loadRequests();
+      };
+      item.append(button);
+    });
+    box.append(item);
+  });
+}
+
+async function loadDashboard() {
+  const {data:profile,error} = await db
+    .from("profiles")
+    .select("full_name,class_name,role")
+    .eq("id",currentUser.id)
+    .single();
+
+  if (error) {
+    await db.auth.signOut();
+    document.getElementById("dashboard").classList.add("hidden");
+    document.getElementById("login-section").classList.remove("hidden");
+    throw new Error("Profile error: " + error.message);
+  }
+
+  document.getElementById("login-section").classList.add("hidden");
+  document.getElementById("dashboard").classList.remove("hidden");
+  document.getElementById("welcome").textContent = "Welcome, " + (profile.full_name || "User");
+  document.getElementById("account-role").textContent = "Account type: " + profile.role;
+
+  if (profile.role === "student" && !profile.class_name && currentUser.user_metadata?.full_name) {
+    await db.rpc("request_teacher");
+    document.getElementById("teacher-area").classList.add("hidden");
+    document.getElementById("student-area").classList.add("hidden");
+    document.getElementById("account-role").textContent = "Waiting for approval by Teacher Sam.";
+    return;
+  }
+
+  if (profile.role === "teacher") {
+    await loadRequests();
+    document.getElementById("teacher-area").classList.remove("hidden");
+    document.getElementById("student-area").classList.add("hidden");
+    await loadTeacherQuizzes();
+    await loadMaterials("teacher-materials");
+  } else if (profile.role === "student") {
+    document.getElementById("student-area").classList.remove("hidden");
+    document.getElementById("teacher-area").classList.add("hidden");
+    await loadStudentQuizzes();
+    await loadMaterials("student-materials");
+  } else {
+    throw new Error("Your account role is not recognized.");
+  }
+}
+
+// Makes an element with optional text
+function el(tag, text) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  return node;
+}
+
+function addQuestion() {
+  const box = el("div");
+  box.className = "quiz q";
+  const text = el("textarea");
+  text.placeholder = "Question";
+  box.append(text);
+  ["A","B","C","D"].forEach(letter => {
+    const input = el("input");
+    input.className = "opt";
+    input.placeholder = "Option " + letter;
+    box.append(input);
+  });
+  const correct = el("select");
+  ["A","B","C","D"].forEach(l => {
+    const o = el("option", "Correct answer: " + l);
+    o.value = l;
+    correct.append(o);
+  });
+  const points = el("input");
+  points.type = "number";
+  points.min = 1;
+  points.value = 1;
+  points.className = "points";
+  const remove = el("button", "Remove question");
+  remove.className = "secondary";
+  remove.onclick = () => box.remove();
+  box.append(correct, el("label", "Marks"), points, remove);
+  document.getElementById("questions").append(box);
+}
+
+async function createQuiz() {
+  const title = document.getElementById("quiz-title").value.trim();
+  const className = document.getElementById("quiz-class").value.trim();
+  const instructions = document.getElementById("quiz-instructions").value.trim();
+  const questions = [...document.querySelectorAll("#questions .q")].map(box => ({
+    text: box.querySelector("textarea").value.trim(),
+    options: [...box.querySelectorAll(".opt")].map(i => i.value.trim()),
+    correct: box.querySelector("select").value,
+    points: parseInt(box.querySelector(".points").value, 10)
+  }));
+
+  if (!title || !className || !questions.length ||
+      questions.some(q => !q.text || q.options.includes("") || !(q.points >= 1))) {
+    showStatus("quiz-status", "Fill in the title, class and every question.");
+    return;
+  }
+
+  showStatus("quiz-status", "Saving quiz...");
+  const {error} = await db.rpc("save_quiz", {
+    p_id: null, p_title: title, p_class: className,
+    p_instr: instructions, p_questions: questions
+  });
+
+  if (error) {
+    showStatus("quiz-status", "Error: " + error.message);
+    return;
+  }
+
+  ["quiz-title","quiz-class","quiz-instructions"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("questions").replaceChildren();
+  showStatus("quiz-status", "Saved. Press Publish below so students can see it.");
+  await loadTeacherQuizzes();
+}
+
+async function showResults(quizId, item) {
+  let box = item.querySelector(".results");
+  if (!box) { box = el("div"); box.className = "results"; item.append(box); }
+  box.textContent = "Loading marks...";
+
+  const [attempts, people, questions] = await Promise.all([
+    db.from("attempts").select("student_id,score,submitted_at").eq("quiz_id", quizId),
+    db.from("profiles").select("id,full_name,class_name"),
+    db.from("questions").select("points").eq("quiz_id", quizId)
+  ]);
+  const failed = attempts.error || people.error || questions.error;
+  if (failed) { box.textContent = "Error: " + failed.message; return; }
+
+  const total = questions.data.reduce((sum, q) => sum + q.points, 0);
+  const done = attempts.data.filter(a => a.submitted_at)
+    .sort((a, b) => b.score - a.score);
+  box.replaceChildren(el("p", done.length ? "Submitted: " + done.length : "No one has submitted yet."));
+  if (done.length) {
+    const save = el("button", "Download list");
+    save.onclick = () => downloadCsv(item.querySelector("h3").textContent,
+      [["No", "Name", "Marks", "Out of"], ...done.map((a, n) =>
+        [n + 1, people.data.find(p => p.id === a.student_id)?.full_name || "Unnamed", a.score, total])]);
+    box.append(save);
+  }
+  done.forEach((a, n) => {
+    const who = people.data.find(p => p.id === a.student_id);
+    box.append(el("p", (n + 1) + ". " + (who?.full_name || "Unnamed pupil") + ": " + a.score + " / " + total));
+  });
+}
+
+async function setStudent() {
+  const value = id => document.getElementById(id).value.trim();
+  if (!value("st-email") || !value("st-name") || !value("st-class")) {
+    showStatus("st-status", "Fill in all three boxes.");
+    return;
+  }
+  const {error} = await db.rpc("set_student", {
+    p_email: value("st-email"), p_name: value("st-name"), p_class: value("st-class")
+  });
+  showStatus("st-status", error ? "Error: " + error.message : "Student saved.");
+}
+
+async function loadTeacherQuizzes() {
+  const box = document.getElementById("teacher-quizzes");
+  box.textContent = "Loading quizzes...";
+
+  const {data,error} = await db
+    .from("quizzes")
+    .select("id,title,is_published,created_at")
+    .eq("teacher_id",currentUser.id)
+    .order("created_at",{ascending:false});
+
+  if (error) {
+    box.textContent = "Error: " + error.message;
+    return;
+  }
+
+  box.replaceChildren();
+
+  if (!data || data.length === 0) {
+    box.textContent = "No quizzes created yet.";
+    return;
+  }
+
+  data.forEach(quiz => {
+    const item = document.createElement("div");
+    item.className = "quiz";
+    const heading = document.createElement("h3");
+    heading.textContent = quiz.title;
+    const status = document.createElement("p");
+    status.textContent = quiz.is_published ? "Published" : "Not published";
+    const publish = el("button", quiz.is_published ? "Unpublish" : "Publish");
+    publish.onclick = async () => {
+      publish.disabled = true;
+      const {error} = await db.from("quizzes")
+        .update({is_published: !quiz.is_published})
+        .eq("id", quiz.id);
+      if (error) { publish.disabled = false; status.textContent = "Error: " + error.message; return; }
+      await loadTeacherQuizzes();
+    };
+    const results = el("button", "View marks");
+    results.className = "secondary";
+    results.onclick = () => showResults(quiz.id, item);
+    const remove = el("button", "Delete quiz");
+    remove.className = "secondary";
+    remove.onclick = () => deleteQuiz(quiz);
+    item.append(heading,status,publish,results,remove);
+    box.appendChild(item);
+  });
+}
+
+async function loadStudentQuizzes() {
+  const box = document.getElementById("student-quizzes");
+  box.textContent = "Loading quizzes...";
+
+  const {data,error} = await db
+    .from("quizzes")
+    .select("id,title,instructions")
+    .eq("is_published",true)
+    .order("created_at",{ascending:false});
+
+  if (error) {
+    box.textContent = "Error: " + error.message;
+    return;
+  }
+
+  box.replaceChildren();
+
+  if (!data || data.length === 0) {
+    box.textContent = "No published quizzes available.";
+    return;
+  }
+
+  data.forEach(quiz => {
+    const item = document.createElement("div");
+    item.className = "quiz";
+    const heading = document.createElement("h3");
+    heading.textContent = quiz.title;
+    const instructions = document.createElement("p");
+    instructions.textContent = quiz.instructions || "";
+    const open = el("button", "Open quiz");
+    open.onclick = () => openQuiz(quiz.id, item, open);
+    item.append(heading,instructions,open);
+    box.appendChild(item);
+  });
+}
+
+async function openQuiz(quizId, item, button) {
+  button.disabled = true;
+  const message = el("p");
+  item.append(message);
+  const fail = text => { message.textContent = "Error: " + text; button.disabled = false; };
+
+  const attempt = await db.from("attempts").select("submitted_at,score")
+    .eq("quiz_id", quizId).eq("student_id", currentUser.id).maybeSingle();
+  if (attempt.error) return fail(attempt.error.message);
+  if (attempt.data?.submitted_at) {
+    message.textContent = "Already submitted. Your marks: " + attempt.data.score;
+    button.classList.add("hidden");
+    await showMistakes(quizId, item);
+    return;
+  }
+
+  const {data, error} = await db.from("questions")
+    .select("id,question_text,options,points").eq("quiz_id", quizId);
+  if (error) return fail(error.message);
+  button.classList.add("hidden");
+
+  const form = el("div");
+  data.forEach((q, n) => {
+    form.append(el("p", (n + 1) + ". " + q.question_text + " (" + q.points + " marks)"));
+    q.options.forEach((option, i) => {
+      const letter = "ABCD"[i];
+      const label = el("label");
+      const radio = el("input");
+      radio.type = "radio";
+      radio.name = q.id;
+      radio.value = letter;
+      label.append(radio, letter + ". " + option);
+      form.append(label);
+    });
+  });
+
+  const submit = el("button", "Submit answers");
+  submit.onclick = async () => {
+    const answers = {};
+    form.querySelectorAll("input:checked").forEach(r => answers[r.name] = r.value);
+    if (Object.keys(answers).length < data.length) {
+      message.textContent = "Answer every question first.";
+      return;
+    }
+    submit.disabled = true;
+    const result = await db.rpc("submit_quiz", {p_quiz: quizId, p_answers: answers});
+    if (result.error) {
+      message.textContent = "Error: " + result.error.message;
+      submit.disabled = false;
+      return;
+    }
+    const total = data.reduce((sum, q) => sum + q.points, 0);
+    form.remove();
+    message.textContent = "Submitted. Your marks: " + result.data + " / " + total;
+    await showMistakes(quizId, item);
+  };
+  form.append(submit);
+  item.insertBefore(form, message);
+}
+
+async function showMistakes(quizId, item) {
+  const box = el("div");
+  item.append(box);
+  const {data, error} = await db.rpc("my_review", {p_quiz: quizId});
+  if (error) { box.textContent = "Error: " + error.message; return; }
+  if (!data.length) { box.append(el("p", "Excellent! All your answers are correct.")); return; }
+  box.append(el("h4", "Questions you got wrong (" + data.length + ")"));
+  data.forEach((row, n) => {
+    box.append(el("p", (n + 1) + ". " + row.question_text),
+               el("p", "Your answer: " + (row.your_answer || "none")));
+  });
+}
+
+const chat = [];
+
+async function sendChat() {
+  const input = document.getElementById("chat-input");
+  const button = document.getElementById("chat-send");
+  const log = document.getElementById("chat-log");
+  const text = input.value.trim();
+  if (!text || button.disabled) return;
+  button.disabled = true;
+  chat.push({role: "user", content: text});
+  log.append(el("pre", "Wowe: " + text));
+  const answer = el("pre", "Claude: ...");
+  log.append(answer);
+  input.value = "";
+  const {data, error} = await db.functions.invoke("teacher-chat", {body: {messages: chat.slice(-19)}});
+  button.disabled = false;
+  if (error || !data?.text) {
+    let reason = data?.error || error?.message || "No reply";
+    try { reason = (await error.context.json()).error || reason; } catch (e) {}
+    chat.pop();
+    input.value = text;
+    answer.textContent = "Error: " + reason;
+    return;
+  }
+  chat.push({role: "assistant", content: data.text});
+  answer.textContent = "Claude: " + data.text;
+}
+
+function downloadCsv(name, rows) {
+  const cell = v => {
+    let t = String(v);
+    if (/^[=+\-@]/.test(t)) t = "'" + t;
+    return '"' + t.replace(/"/g, '""') + '"';
+  };
+  const csv = "\ufeff" + rows.map(r => r.map(cell).join(",")).join("\r\n");
+  const link = el("a");
+  link.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"}));
+  link.download = name.replace(/[^\w -]/g, "") + " marks.csv";
+  link.click();
+}
+
+async function deleteQuiz(quiz) {
+  if (!confirm('Delete "' + quiz.title + '" and all its marks? This cannot be undone.')) return;
+  const {error} = await db.rpc("delete_quiz", {p_id: quiz.id});
+  if (error) return alert("Error: " + error.message);
+  await loadTeacherQuizzes();
+}
+
+async function deleteMaterial(m) {
+  if (!confirm('Delete "' + m.title + '" and all its marks? This cannot be undone.')) return;
+  const file = await db.storage.from("materials").remove([m.path]);
+  if (file.error) return alert("Error: " + file.error.message);
+  const {error} = await db.rpc("delete_material", {p_path: m.path});
+  if (error) return alert("Error: " + error.message);
+  await loadMaterials("teacher-materials");
+}
+
+async function logout() {
+  const {error} = await db.auth.signOut();
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  currentUser = null;
+  closeViewer();
+  document.getElementById("dashboard").classList.add("hidden");
+  document.getElementById("teacher-area").classList.add("hidden");
+  document.getElementById("student-area").classList.add("hidden");
+  document.getElementById("login-section").classList.remove("hidden");
+  document.getElementById("password").value = "";
+}
+
+async function checkExistingSession() {
+  const {data,error} = await db.auth.getSession();
+  if (error) return;
+
+  if (data.session) {
+    currentUser = data.session.user;
+    try {
+      await loadDashboard();
+    } catch(error) {
+      showStatus("login-status",error.message);
+    }
+  }
+}
+
+// Uploaded documents
+let progressKey = null;
+let openPath = null;
+
+async function uploadMaterial() {
+  const title = document.getElementById("m-title").value.trim();
+  const className = document.getElementById("m-class").value.trim().toUpperCase();
+  const file = document.getElementById("m-file").files[0];
+  const button = document.getElementById("m-button");
+
+  if (!title || !className || !file) return showStatus("m-status", "Add a title, a class and a file.");
+  if (!/\.html?$/i.test(file.name)) return showStatus("m-status", "Choose an HTML file.");
+  if (file.size > 5242880) return showStatus("m-status", "The file is larger than 5 MB.");
+
+  button.disabled = true;
+  showStatus("m-status", "Uploading...");
+  const path = crypto.randomUUID() + ".html";
+  let result = await db.from("materials").insert({title, class_name: className, path});
+  if (!result.error) {
+    result = await db.storage.from("materials").upload(path, file, {contentType: "text/html"});
+  }
+  button.disabled = false;
+  if (result.error) return showStatus("m-status", "Error: " + result.error.message);
+
+  showStatus("m-status", "Uploaded.");
+  ["m-title","m-class","m-file"].forEach(id => document.getElementById(id).value = "");
+  await loadMaterials("teacher-materials");
+}
+
+async function loadMaterials(boxId) {
+  const box = document.getElementById(boxId);
+  const {data, error} = await db.from("materials")
+    .select("title,class_name,path").order("created_at", {ascending:false});
+  if (error) { box.textContent = "Error: " + error.message; return; }
+
+  box.replaceChildren();
+  if (!data.length) box.textContent = "No documents yet.";
+  data.forEach(m => {
+    const open = el("button", m.title + " (" + m.class_name + ")");
+    open.className = "secondary";
+    open.onclick = () => openMaterial(m.path);
+    box.append(open);
+    if (boxId === "teacher-materials") {
+      const marks = el("button", "View marks: " + m.title);
+      const list = el("div");
+      marks.onclick = () => materialMarks(m.path, list, m.title);
+      const remove = el("button", "Delete: " + m.title);
+      remove.className = "secondary";
+      remove.onclick = () => deleteMaterial(m);
+      box.append(marks, remove, list);
+    }
+  });
+}
+
+async function saveResult(path, message) {
+  if (document.getElementById("student-area").classList.contains("hidden")) return;
+  const found = message.match(/(?:Marks|Amanota):\s*([\d.]+)\s*\/\s*(\d+)/);
+  const {error} = await db.rpc("save_result", {
+    p_path: path, p_message: message,
+    p_score: found ? Number(found[1]) : null,
+    p_total: found ? Number(found[2]) : null
+  });
+  document.getElementById("back").textContent = error
+    ? "\u2190 Back (marks NOT saved: " + error.message + ")"
+    : "\u2190 Back (marks saved)";
+}
+
+async function materialMarks(path, box, title) {
+  box.textContent = "Loading marks...";
+  const [results, people] = await Promise.all([
+    db.from("material_results").select("student_id,score,total,message").eq("path", path)
+      .order("score", {ascending:false, nullsFirst:false}),
+    db.from("profiles").select("id,full_name")
+  ]);
+  const failed = results.error || people.error;
+  if (failed) { box.textContent = "Error: " + failed.message; return; }
+  box.replaceChildren(el("p", results.data.length ? "Submitted: " + results.data.length : "No results yet."));
+  if (results.data.length) {
+    const save = el("button", "Download list");
+    save.onclick = () => downloadCsv(title, [["No", "Name", "Marks", "Out of"], ...results.data.map((r, n) =>
+      [n + 1, people.data.find(p => p.id === r.student_id)?.full_name || "Unnamed", r.score ?? "completed", r.total ?? ""])]);
+    box.append(save);
+  }
+  results.data.forEach((r, n) => {
+    const who = people.data.find(p => p.id === r.student_id);
+    box.append(el("p", (n + 1) + ". " + (who?.full_name || "Unnamed pupil") + ": " +
+      (r.score === null ? "completed" : r.score + " / " + r.total)));
+  });
+}
+
+async function openMaterial(path) {
+  const {data, error} = await db.storage.from("materials").download(path);
+  if (error) return alert("Could not open: " + error.message);
+
+  progressKey = "material:" + currentUser.id + ":" + path;
+  let saved = "{}";
+  try { saved = localStorage.getItem(progressKey) || "{}"; } catch (e) {}
+
+  // The document runs in a closed box: it cannot reach the login.
+  // This stand-in storage lets it keep the pupil's progress.
+  const shim = "<script>(function(){var d=" + saved.replace(/</g, "\\u003c") + ";" +
+    "function send(){parent.postMessage({progress:JSON.stringify(d)},'*')}" +
+    "Object.defineProperty(window,'localStorage',{value:{" +
+    "getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null}," +
+    "setItem:function(k,v){d[k]=String(v);send()}," +
+    "removeItem:function(k){delete d[k];send()}," +
+    "clear:function(){d={};send()}}});" +
+    "var last='';new MutationObserver(function(){var a=document.querySelector('a[href^=\\'https://wa.me/\\']');" +
+    "if(!a)return;var i=a.href.indexOf('text=');if(i<0)return;var m=decodeURIComponent(a.href.slice(i+5));" +
+    "if(m!==last){last=m;parent.postMessage({result:m},'*')}})" +
+    ".observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['href']})})();<\/script>";
+
+  const html = await data.text();
+  const head = html.match(/<head[^>]*>/i);
+  const at = head ? head.index + head[0].length : 0;
+  document.getElementById("frame").srcdoc = html.slice(0, at) + shim + html.slice(at);
+  openPath = path;
+  document.getElementById("back").textContent = "\u2190 Back";
+  document.getElementById("viewer").classList.remove("hidden");
+}
+
+function closeViewer() {
+  document.getElementById("viewer").classList.add("hidden");
+  document.getElementById("frame").srcdoc = "";
+  progressKey = null;
+}
+
+window.addEventListener("message", event => {
+  if (event.source !== document.getElementById("frame").contentWindow) return;
+  if (!progressKey) return;
+  if (typeof event.data?.result === "string") saveResult(openPath, event.data.result);
+  if (typeof event.data?.progress !== "string") return;
+  try { localStorage.setItem(progressKey, event.data.progress); } catch (e) {}
+});
+
+checkExistingSession();
+</script>
+
+</body>
+</html>
