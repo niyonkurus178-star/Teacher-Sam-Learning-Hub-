@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Teacher Sam Learning Hub</title>
+<link rel="icon" href="logo.jpg">
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -33,6 +34,7 @@ footer { text-align:center; padding:20px; color:#64748b; }
 <body>
 
 <header>
+<img src="logo.jpg" alt="Teacher Sam logo" width="110" height="110" style="border-radius:16px;background:#fff">
   <h1>Teacher Sam</h1>
   <p>Learning Hub</p>
 </header>
@@ -102,15 +104,11 @@ footer { text-align:center; padding:20px; color:#64748b; }
       <div id="teacher-materials"></div>
     </div>
 
-    <div class="card" id="claude-assistant">
-      <h2>🤖 Claude AI Assistant</h2>
-      <p>Generate questions for your examinations.</p>
-      <input id="claude-topic" placeholder="Subject / Topic">
-      <input id="claude-class" placeholder="Class e.g. Primary 6">
-      <input id="claude-count" type="number" min="1" max="30" value="10">
-      <button class="orange" onclick="generateQuestions()">Generate Questions</button>
-      <p id="claude-status" class="status"></p>
-      <pre id="claude-results"></pre>
+    <div class="card">
+      <h2>🤖 Claude Chat</h2>
+      <div id="chat-log"></div>
+      <textarea id="chat-input" rows="3" placeholder="Andika hano..."></textarea>
+      <button class="orange" id="chat-send" onclick="sendChat()">Send</button>
     </div>
 
   </section>
@@ -304,6 +302,13 @@ async function showResults(quizId, item) {
   const done = attempts.data.filter(a => a.submitted_at)
     .sort((a, b) => b.score - a.score);
   box.replaceChildren(el("p", done.length ? "Submitted: " + done.length : "No one has submitted yet."));
+  if (done.length) {
+    const save = el("button", "Download list");
+    save.onclick = () => downloadCsv(item.querySelector("h3").textContent,
+      [["No", "Name", "Marks", "Out of"], ...done.map((a, n) =>
+        [n + 1, people.data.find(p => p.id === a.student_id)?.full_name || "Unnamed", a.score, total])]);
+    box.append(save);
+  }
   done.forEach((a, n) => {
     const who = people.data.find(p => p.id === a.student_id);
     box.append(el("p", (n + 1) + ". " + (who?.full_name || "Unnamed pupil") + ": " + a.score + " / " + total));
@@ -363,7 +368,10 @@ async function loadTeacherQuizzes() {
     const results = el("button", "View marks");
     results.className = "secondary";
     results.onclick = () => showResults(quiz.id, item);
-    item.append(heading,status,publish,results);
+    const remove = el("button", "Delete quiz");
+    remove.className = "secondary";
+    remove.onclick = () => deleteQuiz(quiz);
+    item.append(heading,status,publish,results,remove);
     box.appendChild(item);
   });
 }
@@ -477,44 +485,61 @@ async function showMistakes(quizId, item) {
   });
 }
 
-async function generateQuestions() {
-  const topic = document.getElementById("claude-topic").value.trim();
-  const className = document.getElementById("claude-class").value.trim();
-  const count = Number(document.getElementById("claude-count").value);
-  const status = document.getElementById("claude-status");
-  const results = document.getElementById("claude-results");
+const chat = [];
 
-  if (!topic || !className || count < 1 || count > 30) {
-    status.textContent = "Enter valid information.";
+async function sendChat() {
+  const input = document.getElementById("chat-input");
+  const button = document.getElementById("chat-send");
+  const log = document.getElementById("chat-log");
+  const text = input.value.trim();
+  if (!text || button.disabled) return;
+  button.disabled = true;
+  chat.push({role: "user", content: text});
+  log.append(el("pre", "Wowe: " + text));
+  const answer = el("pre", "Claude: ...");
+  log.append(answer);
+  input.value = "";
+  const {data, error} = await db.functions.invoke("teacher-chat", {body: {messages: chat.slice(-19)}});
+  button.disabled = false;
+  if (error || !data?.text) {
+    let reason = data?.error || error?.message || "No reply";
+    try { reason = (await error.context.json()).error || reason; } catch (e) {}
+    chat.pop();
+    input.value = text;
+    answer.textContent = "Error: " + reason;
     return;
   }
+  chat.push({role: "assistant", content: data.text});
+  answer.textContent = "Claude: " + data.text;
+}
 
-  status.textContent = "Claude is preparing questions...";
-  results.textContent = "";
+function downloadCsv(name, rows) {
+  const cell = v => {
+    let t = String(v);
+    if (/^[=+\-@]/.test(t)) t = "'" + t;
+    return '"' + t.replace(/"/g, '""') + '"';
+  };
+  const csv = "\ufeff" + rows.map(r => r.map(cell).join(",")).join("\r\n");
+  const link = el("a");
+  link.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"}));
+  link.download = name.replace(/[^\w -]/g, "") + " marks.csv";
+  link.click();
+}
 
-  try {
-    const {data:sessionData} = await db.auth.getSession();
-    const token = sessionData.session?.access_token;
-    if (!token) throw new Error("Please log in again.");
+async function deleteQuiz(quiz) {
+  if (!confirm('Delete "' + quiz.title + '" and all its marks? This cannot be undone.')) return;
+  const {error} = await db.rpc("delete_quiz", {p_id: quiz.id});
+  if (error) return alert("Error: " + error.message);
+  await loadTeacherQuizzes();
+}
 
-    const response = await fetch(SUPABASE_URL + "/functions/v1/generate-questions", {
-      method:"POST",
-      headers:{
-        "Content-Type":"application/json",
-        "Authorization":"Bearer " + token,
-        "apikey":SUPABASE_KEY
-      },
-      body:JSON.stringify({topic,className,count})
-    });
-
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Generation failed");
-
-    results.textContent = data.questions_text || "No questions returned.";
-    status.textContent = "Questions generated. Review them before publishing.";
-  } catch(error) {
-    status.textContent = "Error: " + error.message;
-  }
+async function deleteMaterial(m) {
+  if (!confirm('Delete "' + m.title + '" and all its marks? This cannot be undone.')) return;
+  const file = await db.storage.from("materials").remove([m.path]);
+  if (file.error) return alert("Error: " + file.error.message);
+  const {error} = await db.rpc("delete_material", {p_path: m.path});
+  if (error) return alert("Error: " + error.message);
+  await loadMaterials("teacher-materials");
 }
 
 async function logout() {
@@ -565,4 +590,126 @@ async function uploadMaterial() {
   button.disabled = true;
   showStatus("m-status", "Uploading...");
   const path = crypto.randomUUID() + ".html";
-  let result = await db.from("materials").insert({title, class_name: className, path})
+  let result = await db.from("materials").insert({title, class_name: className, path});
+  if (!result.error) {
+    result = await db.storage.from("materials").upload(path, file, {contentType: "text/html"});
+  }
+  button.disabled = false;
+  if (result.error) return showStatus("m-status", "Error: " + result.error.message);
+
+  showStatus("m-status", "Uploaded.");
+  ["m-title","m-class","m-file"].forEach(id => document.getElementById(id).value = "");
+  await loadMaterials("teacher-materials");
+}
+
+async function loadMaterials(boxId) {
+  const box = document.getElementById(boxId);
+  const {data, error} = await db.from("materials")
+    .select("title,class_name,path").order("created_at", {ascending:false});
+  if (error) { box.textContent = "Error: " + error.message; return; }
+
+  box.replaceChildren();
+  if (!data.length) box.textContent = "No documents yet.";
+  data.forEach(m => {
+    const open = el("button", m.title + " (" + m.class_name + ")");
+    open.className = "secondary";
+    open.onclick = () => openMaterial(m.path);
+    box.append(open);
+    if (boxId === "teacher-materials") {
+      const marks = el("button", "View marks: " + m.title);
+      const list = el("div");
+      marks.onclick = () => materialMarks(m.path, list, m.title);
+      const remove = el("button", "Delete: " + m.title);
+      remove.className = "secondary";
+      remove.onclick = () => deleteMaterial(m);
+      box.append(marks, remove, list);
+    }
+  });
+}
+
+async function saveResult(path, message) {
+  if (document.getElementById("student-area").classList.contains("hidden")) return;
+  const found = message.match(/(?:Marks|Amanota):\s*([\d.]+)\s*\/\s*(\d+)/);
+  const {error} = await db.rpc("save_result", {
+    p_path: path, p_message: message,
+    p_score: found ? Number(found[1]) : null,
+    p_total: found ? Number(found[2]) : null
+  });
+  document.getElementById("back").textContent = error
+    ? "\u2190 Back (marks NOT saved: " + error.message + ")"
+    : "\u2190 Back (marks saved)";
+}
+
+async function materialMarks(path, box, title) {
+  box.textContent = "Loading marks...";
+  const [results, people] = await Promise.all([
+    db.from("material_results").select("student_id,score,total,message").eq("path", path)
+      .order("score", {ascending:false, nullsFirst:false}),
+    db.from("profiles").select("id,full_name")
+  ]);
+  const failed = results.error || people.error;
+  if (failed) { box.textContent = "Error: " + failed.message; return; }
+  box.replaceChildren(el("p", results.data.length ? "Submitted: " + results.data.length : "No results yet."));
+  if (results.data.length) {
+    const save = el("button", "Download list");
+    save.onclick = () => downloadCsv(title, [["No", "Name", "Marks", "Out of"], ...results.data.map((r, n) =>
+      [n + 1, people.data.find(p => p.id === r.student_id)?.full_name || "Unnamed", r.score ?? "completed", r.total ?? ""])]);
+    box.append(save);
+  }
+  results.data.forEach((r, n) => {
+    const who = people.data.find(p => p.id === r.student_id);
+    box.append(el("p", (n + 1) + ". " + (who?.full_name || "Unnamed pupil") + ": " +
+      (r.score === null ? "completed" : r.score + " / " + r.total)));
+  });
+}
+
+async function openMaterial(path) {
+  const {data, error} = await db.storage.from("materials").download(path);
+  if (error) return alert("Could not open: " + error.message);
+
+  progressKey = "material:" + currentUser.id + ":" + path;
+  let saved = "{}";
+  try { saved = localStorage.getItem(progressKey) || "{}"; } catch (e) {}
+
+  // The document runs in a closed box: it cannot reach the login.
+  // This stand-in storage lets it keep the pupil's progress.
+  const shim = "<script>(function(){var d=" + saved.replace(/</g, "\\u003c") + ";" +
+    "function send(){parent.postMessage({progress:JSON.stringify(d)},'*')}" +
+    "Object.defineProperty(window,'localStorage',{value:{" +
+    "getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null}," +
+    "setItem:function(k,v){d[k]=String(v);send()}," +
+    "removeItem:function(k){delete d[k];send()}," +
+    "clear:function(){d={};send()}}});" +
+    "var last='';new MutationObserver(function(){var a=document.querySelector('a[href^=\\'https://wa.me/\\']');" +
+    "if(!a)return;var i=a.href.indexOf('text=');if(i<0)return;var m=decodeURIComponent(a.href.slice(i+5));" +
+    "if(m!==last){last=m;parent.postMessage({result:m},'*')}})" +
+    ".observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['href']})})();<\/script>";
+
+  const html = await data.text();
+  const head = html.match(/<head[^>]*>/i);
+  const at = head ? head.index + head[0].length : 0;
+  document.getElementById("frame").srcdoc = html.slice(0, at) + shim + html.slice(at);
+  openPath = path;
+  document.getElementById("back").textContent = "\u2190 Back";
+  document.getElementById("viewer").classList.remove("hidden");
+}
+
+function closeViewer() {
+  document.getElementById("viewer").classList.add("hidden");
+  document.getElementById("frame").srcdoc = "";
+  progressKey = null;
+}
+
+window.addEventListener("message", event => {
+  if (event.source !== document.getElementById("frame").contentWindow) return;
+  if (!progressKey) return;
+  if (typeof event.data?.result === "string") saveResult(openPath, event.data.result);
+  if (typeof event.data?.progress !== "string") return;
+  try { localStorage.setItem(progressKey, event.data.progress); } catch (e) {}
+});
+
+checkExistingSession();
+</script>
+
+</body>
+</html>
